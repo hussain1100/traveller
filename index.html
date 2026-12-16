@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>الرسائل المحفوظة | Data Traveller</title>
+
+    <!-- Google Fonts: Cairo & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Cairo', 'Inter', 'sans-serif'],
+                        mono: ['Inter', 'monospace'],
+                    },
+                    colors: {
+                        tg: {
+                            bg: '#0e1621',
+                            panel: '#17212b',
+                            panelHover: '#202b36',
+                            bubble: '#2b5278',
+                            bubblePinned: '#234567',
+                            accent: '#5288c1',
+                            sky: '#38bdf8',
+                            border: '#1f2c3a',
+                            muted: '#7f91a4'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Firebase Compat CDN v10.12.2 (Works on file://, GitHub Pages, Netlify, etc.) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+    <style>
+        body {
+            font-family: 'Cairo', 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Telegram-inspired subtle wallpaper pattern */
+        .tg-wallpaper-dark {
+            background-color: #0e1621;
+            background-image: 
+                radial-gradient(rgba(82, 136, 193, 0.08) 1.2px, transparent 1.2px),
+                radial-gradient(rgba(56, 189, 248, 0.04) 1.2px, transparent 1.2px);
+            background-size: 28px 28px;
+            background-position: 0 0, 14px 14px;
+        }
+
+        .tg-wallpaper-light {
+            background-color: #e6ebee;
+            background-image: 
+                radial-gradient(rgba(82, 136, 193, 0.14) 1.2px, transparent 1.2px),
+                radial-gradient(rgba(14, 165, 233, 0.07) 1.2px, transparent 1.2px);
+            background-size: 28px 28px;
+            background-position: 0 0, 14px 14px;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(127, 145, 164, 0.35);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(127, 145, 164, 0.55);
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-up {
+            animation: fadeUp 0.2s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-[#e6ebee] dark:bg-tg-bg text-slate-900 dark:text-slate-100 h-[100dvh] w-full overflow-hidden flex flex-col transition-colors duration-200">
+
+    <!-- ==================== TOAST NOTIFICATIONS ==================== -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+    <!-- ==================== LOADING SPLASH ==================== -->
+    <div id="splash-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#e6ebee] dark:bg-tg-bg">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-tg-accent to-tg-sky flex items-center justify-center shadow-lg shadow-sky-500/25 mb-4 animate-pulse">
+            <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
+            </svg>
+        </div>
+        <p class="text-sm font-bold text-slate-600 dark:text-tg-muted">جاري التحقق من الجلسة...</p>
+    </div>
+
+    <!-- ==================== LOGIN SCREEN ==================== -->
+    <div id="login-screen" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#e6ebee] dark:bg-tg-bg overflow-y-auto">
+        <div class="w-full max-w-md bg-white dark:bg-tg-panel border border-slate-200 dark:border-tg-border rounded-3xl shadow-2xl p-6 sm:p-8 animate-fade-up">
+            <div class="flex flex-col items-center text-center mb-6">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-tg-accent to-tg-sky flex items-center justify-center shadow-lg shadow-sky-500/25 mb-4">
+                    <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">الرسائل المحفوظة</h1>
+                <p class="text-xs font-mono text-tg-accent dark:text-tg-sky mt-1">Data Traveller • مزامنة شخصية آمنة</p>
+                <p class="text-sm text-slate-500 dark:text-tg-muted mt-2">سجّل الدخول بحسابك في Firebase لفتح خزنتك على هذا الجهاز.</p>
+            </div>
+
+            <!-- Login Error Box -->
+            <div id="login-error" class="hidden mb-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 text-rose-600 dark:text-rose-300 text-xs font-bold leading-relaxed"></div>
+
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label for="login-email" class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">البريد الإلكتروني</label>
+                    <input 
+                        type="email" 
+                        id="login-email" 
+                        required 
+                        dir="ltr"
+                        placeholder="name@example.com"
+                        class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-tg-bg border border-slate-300 dark:border-tg-border text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-tg-sky text-left font-mono text-sm"
+                    >
+                </div>
+                <div>
+                    <label for="login-password" class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">كلمة المرور</label>
+                    <input 
+                        type="password" 
+                        id="login-password" 
+                        required 
+                        dir="ltr"
+                        placeholder="••••••••"
+                        class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-tg-bg border border-slate-300 dark:border-tg-border text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-tg-sky text-left font-mono text-sm"
+                    >
+                </div>
+                <button 
+                    type="submit" 
+                    id="login-btn"
+                    class="w-full py-3.5 px-6 rounded-2xl bg-tg-accent hover:bg-[#4378b0] active:scale-[0.99] text-white font-bold text-base shadow-lg shadow-sky-900/20 transition-all flex items-center justify-center gap-2"
+                >
+                    <span id="login-btn-text">تسجيل الدخول</span>
+                    <svg id="login-spinner" class="hidden w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MAIN APP CONTAINER ==================== -->
+    <div id="app-container" class="hidden flex-1 flex flex-col h-full w-full max-w-5xl mx-auto sm:my-2 sm:rounded-3xl sm:border border-slate-200 dark:border-tg-border bg-white dark:bg-tg-panel shadow-2xl overflow-hidden relative">
+
+        <!-- Drag & Drop Overlay -->
+        <div id="drop-overlay" class="hidden absolute inset-0 z-30 bg-tg-accent/90 backdrop-blur-sm flex flex-col items-center justify-center text-white p-6 text-center pointer-events-none">
+            <div class="w-20 h-20 rounded-full bg-white/20 flex items-center justify-center mb-4 animate-bounce">
+                <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                </svg>
+            </div>
+            <h2 class="text-2xl font-extrabold">أفلت الملف هنا للرفع إلى Google Drive</h2>
+            <p class="text-sky-100 mt-1.5 text-sm">الحد الأقصى 25 ميجابايت • الصور والمستندات تُحفظ بجودتها الأصلية</p>
+        </div>
+
+        <!-- ==================== HEADER ==================== -->
+        <header class="shrink-0 bg-white dark:bg-tg-panel border-b border-slate-200 dark:border-tg-border px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 z-20">
+            <!-- Right: Title & Live Status -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-full bg-gradient-to-br from-tg-accent to-tg-sky flex items-center justify-center shadow-md shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white truncate">الرسائل المحفوظة</h1>
+                        <button id="drive-badge" title="حالة ربط Google Drive" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:opacity-80 transition-opacity">
+                            <span id="drive-badge-dot" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                            <span id="drive-badge-text">درايف غير مربوط</span>
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs">
+                        <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="conn-text" class="text-slate-500 dark:text-tg-muted truncate">جاري الاتصال...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Left: Action Buttons -->
+            <div class="flex items-center gap-1 shrink-0">
+                <!-- Search Toggle -->
+                <button id="toggle-search-btn" title="بحث" class="p-2.5 rounded-xl text-slate-600 dark:text-tg-muted hover:bg-slate-100 dark:hover:bg-tg-panelHover hover:text-slate-900 dark:hover:text-white transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                    </svg>
+                </button>
+
+                <!-- Theme Toggle -->
+                <button id="theme-toggle-btn" title="تبديل الوضع الليلي/النهاري" class="p-2.5 rounded-xl text-slate-600 dark:text-tg-muted hover:bg-slate-100 dark:hover:bg-tg-panelHover hover:text-slate-900 dark:hover:text-white transition-colors">
+                    <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+                    </svg>
+                    <svg class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+                    </svg>
+                </button>
+
+                <!-- Settings Button -->
+                <button id="settings-btn" title="إعدادات Google Drive" class="p-2.5 rounded-xl text-slate-600 dark:text-tg-muted hover:bg-slate-100 dark:hover:bg-tg-panelHover hover:text-slate-900 dark:hover:text-white transition-colors relative">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span id="settings-dot" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-amber-500"></span>
+                </button>
+
+                <!-- Logout Button -->
+                <button id="logout-btn" title="تسجيل الخروج" class="p-2.5 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- ==================== FILTER & SEARCH BAR ==================== -->
+        <div class="shrink-0 bg-slate-50 dark:bg-tg-panel/95 border-b border-slate-200 dark:border-tg-border px-3 sm:px-5 py-2 space-y-2 z-10">
+            <!-- Collapsible Search Bar -->
+            <div id="search-bar-wrap" class="hidden relative">
+                <svg class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                </svg>
+                <input 
+                    type="text" 
+                    id="search-input" 
+                    placeholder="ابحث في النصوص، الروابط، أو أسماء الملفات..."
+                    class="w-full pr-10 pl-8 py-2 rounded-xl bg-white dark:bg-tg-bg border border-slate-200 dark:border-tg-border text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-tg-sky/50"
+                >
+                <button id="clear-search-btn" class="hidden absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white p-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Filter Pills -->
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                <button data-filter="all" class="filter-pill active shrink-0 px-3 py-1 rounded-full text-xs font-bold transition-all bg-tg-accent text-white">
+                    الكل <span class="count-badge opacity-85 mr-1" data-count="all">0</span>
+                </button>
+                <button data-filter="text" class="filter-pill shrink-0 px-3 py-1 rounded-full text-xs font-bold transition-all bg-white dark:bg-tg-bg text-slate-600 dark:text-tg-muted border border-slate-200 dark:border-tg-border hover:border-tg-accent">
+                    نصوص <span class="count-badge opacity-75 mr-1" data-count="text">0</span>
+                </button>
+                <button data-filter="link" class="filter-pill shrink-0 px-3 py-1 rounded-full text-xs font-bold transition-all bg-white dark:bg-tg-bg text-slate-600 dark:text-tg-muted border border-slate-200 dark:border-tg-border hover:border-tg-accent">
+                    روابط <span class="count-badge opacity-75 mr-1" data-count="link">0</span>
+                </button>
+                <button data-filter="image" class="filter-pill shrink-0 px-3 py-1 rounded-full text-xs font-bold transition-all bg-white dark:bg-tg-bg text-slate-600 dark:text-tg-muted border border-slate-200 dark:border-tg-border hover:border-tg-accent">
+                    صور <span class="count-badge opacity-75 mr-1" data-count="image">0</span>
+                </button>
+                <button data-filter="file" class="filter-pill shrink-0 px-3 py-1 rounded-full text-xs font-bold transition-all bg-white dark:bg-tg-bg text-slate-600 dark:text-tg-muted border border-slate-200 dark:border-tg-border hover:border-tg-accent">
+                    ملفات <span class="count-badge opacity-75 mr-1" data-count="file">0</span>
+                </button>
+                <button data-filter="pinned" class="filter-pill shrink-0 px-3 py-1 rounded-full text-xs font-bold transition-all bg-white dark:bg-tg-bg text-slate-600 dark:text-tg-muted border border-slate-200 dark:border-tg-border hover:border-tg-accent">
+                    المثبتة <span class="count-badge opacity-75 mr-1" data-count="pinned">0</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== CHAT MESSAGES AREA ==================== -->
+        <main id="chat-area" class="flex-1 overflow-y-auto p-3 sm:p-5 tg-wallpaper-light dark:tg-wallpaper-dark scroll-smooth">
+            <!-- Permission Error Banner -->
+            <div id="db-error-banner" class="hidden mb-4 p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/70 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-sm font-bold leading-relaxed"></div>
+
+            <!-- Empty State -->
+            <div id="empty-state" class="h-full flex flex-col items-center justify-center text-center p-6">
+                <div class="w-16 h-16 rounded-full bg-white/80 dark:bg-tg-panel/90 border border-slate-200 dark:border-tg-border flex items-center justify-center mb-4 text-tg-accent dark:text-tg-sky shadow-sm">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
+                    </svg>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-800 dark:text-white">مساحتك السحابية جاهزة!</h3>
+                <p class="text-xs sm:text-sm text-slate-500 dark:text-tg-muted max-w-xs mt-1.5 leading-relaxed">
+                    أرسل نصاً، رابطاً، أو الصق صورة (Ctrl+V) أو اسحب ملفاً هنا ليظهر فوراً على جهازك الآخر ويُحفظ في Google Drive.
+                </p>
+            </div>
+
+            <!-- Messages List -->
+            <div id="messages-list" class="flex flex-col gap-3 pb-2"></div>
+        </main>
+
+        <!-- ==================== UPLOAD PROGRESS BAR ==================== -->
+        <div id="upload-indicator" class="hidden shrink-0 px-4 py-2.5 bg-sky-50 dark:bg-tg-panelHover border-t border-sky-200 dark:border-tg-border flex items-center gap-3 text-xs font-bold text-tg-accent dark:text-tg-sky">
+            <svg class="w-4 h-4 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span id="upload-indicator-text" class="truncate">جاري رفع الملف إلى Google Drive...</span>
+        </div>
+
+        <!-- ==================== PENDING ATTACHMENT PREVIEW ==================== -->
+        <div id="pending-file-bar" class="hidden shrink-0 px-3 sm:px-4 py-2.5 bg-slate-100 dark:bg-tg-panelHover border-t border-slate-200 dark:border-tg-border flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <img id="pending-thumb" src="" alt="" class="hidden w-11 h-11 rounded-xl object-cover border border-slate-300 dark:border-tg-border shrink-0">
+                <div id="pending-file-icon" class="hidden w-11 h-11 rounded-xl bg-tg-accent/15 text-tg-accent dark:text-tg-sky flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <p id="pending-file-name" class="text-xs sm:text-sm font-bold text-slate-800 dark:text-white truncate"></p>
+                    <p id="pending-file-size" class="text-[11px] text-slate-500 dark:text-tg-muted"></p>
+                </div>
+            </div>
+            <button id="cancel-pending-btn" title="إلغاء المرفق" class="p-2 rounded-xl text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/50 transition-colors shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- ==================== BOTTOM COMPOSER ==================== -->
+        <footer class="shrink-0 bg-white dark:bg-tg-panel border-t border-slate-200 dark:border-tg-border p-2.5 sm:p-3.5">
+            <div class="flex items-end gap-2">
+                <!-- Hidden File Input -->
+                <input type="file" id="file-input" class="hidden">
+
+                <!-- Attach Button -->
+                <button 
+                    type="button" 
+                    id="attach-btn" 
+                    title="إرفاق صورة أو ملف (حتى 25MB)"
+                    class="p-3 rounded-2xl bg-slate-100 dark:bg-tg-bg text-slate-600 dark:text-tg-muted hover:text-tg-accent dark:hover:text-tg-sky transition-colors shrink-0"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" />
+                    </svg>
+                </button>
+
+                <!-- Textarea -->
+                <div class="flex-1">
+                    <textarea 
+                        id="message-input" 
+                        rows="1" 
+                        placeholder="اكتب رسالة، رابطاً، أو الصق صورة (Ctrl+V)..."
+                        class="w-full max-h-36 py-3 px-4 rounded-2xl bg-slate-100 dark:bg-tg-bg border border-slate-200 dark:border-tg-border text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-tg-muted focus:outline-none focus:ring-2 focus:ring-tg-sky/50 resize-none text-sm sm:text-base leading-relaxed"
+                    ></textarea>
+                </div>
+
+                <!-- Send Button -->
+                <button 
+                    type="button" 
+                    id="send-btn" 
+                    title="إرسال"
+                    class="p-3 rounded-2xl bg-tg-accent hover:bg-[#4378b0] active:scale-95 text-white shadow-md transition-all shrink-0 flex items-center justify-center"
+                >
+                    <svg class="w-5 h-5 rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                    </svg>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ==================== SETTINGS MODAL (GOOGLE DRIVE CONFIG) ==================== -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white dark:bg-tg-panel border border-slate-200 dark:border-tg-border rounded-3xl p-6 shadow-2xl animate-fade-up max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">إعدادات ربط Google Drive</h2>
+                <button id="close-settings-btn" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-tg-panelHover">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div id="settings-notice" class="hidden mb-4 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-xs font-bold leading-relaxed"></div>
+
+            <form id="settings-form" class="space-y-4">
+                <div>
+                    <label for="script-url-input" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">رابط Google Apps Script (Web App URL)</label>
+                    <input 
+                        type="url" 
+                        id="script-url-input" 
+                        required 
+                        dir="ltr"
+                        placeholder="https://script.google.com/macros/s/.../exec"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-tg-bg border border-slate-300 dark:border-tg-border text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-tg-sky"
+                    >
+                </div>
+                <div>
+                    <label for="secret-token-input" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">الرمز السري (SECRET_TOKEN)</label>
+                    <div class="relative">
+                        <input 
+                            type="password" 
+                            id="secret-token-input" 
+                            required 
+                            dir="ltr"
+                            placeholder="الرمز السري الذي وضعته في Apps Script"
+                            class="w-full px-3.5 py-2.5 pl-10 rounded-xl bg-slate-50 dark:bg-tg-bg border border-slate-300 dark:border-tg-border text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-tg-sky"
+                        >
+                        <button type="button" id="toggle-token-vis" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-tg-sky p-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-slate-500 dark:text-tg-muted leading-relaxed">
+                    عند الحفظ، تُخزّن هذه الإعدادات بأمان داخل حسابك في Firebase (<code class="font-mono">/config/drive</code>) فتتزامن تلقائياً مع هاتفك واللابتوب دون الحاجة لإعادة إدخالها.
+                </p>
+
+                <button type="submit" class="w-full py-3 rounded-xl bg-tg-accent hover:bg-[#4378b0] text-white font-bold text-sm shadow-md transition-colors">
+                    حفظ ومزامنة الإعدادات
+                </button>
+            </form>
+
+            <!-- Account Info Footer -->
+            <div class="mt-5 pt-4 border-t border-slate-200 dark:border-tg-border text-[11px] text-slate-500 dark:text-tg-muted space-y-1">
+                <div class="flex justify-between">
+                    <span>مشروع Firebase:</span>
+                    <span class="font-mono font-bold text-slate-700 dark:text-slate-300">data-traveller-56376</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>الحساب المسجل:</span>
+                    <span id="settings-user-email" class="font-mono font-bold text-slate-700 dark:text-slate-300 truncate max-w-[200px]"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== IMAGE LIGHTBOX MODAL ==================== -->
+    <div id="lightbox-modal" class="hidden fixed inset-0 z-[60] bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center p-4">
+        <div class="w-full max-w-4xl flex items-center justify-between gap-2 mb-3">
+            <span id="lightbox-title" class="text-sm font-bold text-slate-200 truncate">معاينة الصورة</span>
+            <div class="flex items-center gap-2 shrink-0">
+                <a id="lightbox-drive-link" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-tg-accent hover:bg-[#4378b0] text-white text-xs font-bold transition-colors">
+                    فتح الأصلية في درايف
+                </a>
+                <a id="lightbox-download-link" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors">
+                    تحميل
+                </a>
+                <button id="lightbox-close-btn" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <img id="lightbox-img" src="" alt="معاينة" class="max-h-[82vh] max-w-full rounded-2xl shadow-2xl object-contain">
+    </div>
+
+    <!-- ==================== DELETE CONFIRMATION MODAL ==================== -->
+    <div id="delete-modal" class="hidden fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white dark:bg-tg-panel border border-slate-200 dark:border-tg-border rounded-3xl p-6 shadow-2xl animate-fade-up">
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">حذف الرسالة من المحادثة؟</h3>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-tg-muted mt-2 leading-relaxed">
+                ستُحذف هذه الرسالة من جميع أجهزتك. (ملاحظة: إذا كانت تحتوي على ملف أو صورة، فسيبقى الملف الأصلي محفوظاً بأمان داخل مجلد Google Drive).
+            </p>
+            <div class="flex items-center gap-2.5 mt-6">
+                <button id="confirm-delete-btn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition-colors">
+                    نعم، احذف
+                </button>
+                <button id="cancel-delete-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-tg-bg hover:bg-slate-200 dark:hover:bg-tg-panelHover text-slate-700 dark:text-slate-300 font-bold text-sm transition-colors">
+                    إلغاء
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== APPLICATION SCRIPT ==================== -->
+    <script>
+        // 1. EXACT FIREBASE CONFIGURATION
+        const firebaseConfig = {
+            apiKey: "AIzaSyBMc2-vBdAUhRWFPNfs9r7VqWlhiEMr95c",
+            authDomain: "data-traveller-56376.firebaseapp.com",
+            databaseURL: "https://data-traveller-56376-default-rtdb.firebaseio.com",
+            projectId: "data-traveller-56376",
+            storageBucket: "data-traveller-56376.firebasestorage.app",
+            messagingSenderId: "570848023254",
+            appId: "1:570848023254:web:92600c0cf65c043b8f6f77",
+            measurementId: "G-DM6EKJBN8G"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+
+        // 2. STATE & CONSTANTS
+        const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
+        const DEVICE_TYPE = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ? 'هاتف' : 'لابتوب';
+        const URL_REGEX = /(https?:\/\/[^\s]+)/g;
+
+        let currentUser = null;
+        let allMessages = [];
+        let driveConfig = { scriptUrl: '', secretToken: '' };
+        let activeFilter = 'all';
+        let searchQuery = '';
+        let pendingFile = null;
+        let pendingDeleteId = null;
+        let editingMsgId = null;
+        let isUploading = false;
+
+        // 3. DOM REFERENCES
+        const splashScreen = document.getElementById('splash-screen');
+        const loginScreen = document.getElementById('login-screen');
+        const appContainer = document.getElementById('app-container');
+        const loginForm = document.getElementById('login-form');
+        const loginEmail = document.getElementById('login-email');
+        const loginPassword = document.getElementById('login-password');
+        const loginError = document.getElementById('login-error');
+        const loginBtnText = document.getElementById('login-btn-text');
+        const loginSpinner = document.getElementById('login-spinner');
+
+        const connDot = document.getElementById('conn-dot');
+        const connText = document.getElementById('conn-text');
+        const driveBadge = document.getElementById('drive-badge');
+        const driveBadgeDot = document.getElementById('drive-badge-dot');
+        const driveBadgeText = document.getElementById('drive-badge-text');
+        const settingsDot = document.getElementById('settings-dot');
+
+        const toggleSearchBtn = document.getElementById('toggle-search-btn');
+        const searchBarWrap = document.getElementById('search-bar-wrap');
+        const searchInput = document.getElementById('search-input');
+        const clearSearchBtn = document.getElementById('clear-search-btn');
+        const filterPills = document.querySelectorAll('.filter-pill');
+
+        const chatArea = document.getElementById('chat-area');
+        const dbErrorBanner = document.getElementById('db-error-banner');
+        const emptyState = document.getElementById('empty-state');
+        const messagesList = document.getElementById('messages-list');
+        const dropOverlay = document.getElementById('drop-overlay');
+
+        const uploadIndicator = document.getElementById('upload-indicator');
+        const uploadIndicatorText = document.getElementById('upload-indicator-text');
+        const pendingFileBar = document.getElementById('pending-file-bar');
+        const pendingThumb = document.getElementById('pending-thumb');
+        const pendingFileIcon = document.getElementById('pending-file-icon');
+        const pendingFileName = document.getElementById('pending-file-name');
+        const pendingFileSize = document.getElementById('pending-file-size');
+        const cancelPendingBtn = document.getElementById('cancel-pending-btn');
+
+        const fileInput = document.getElementById('file-input');
+        const attachBtn = document.getElementById('attach-btn');
+        const messageInput = document.getElementById('message-input');
+        const sendBtn = document.getElementById('send-btn');
+
+        const settingsModal = document.getElementById('settings-modal');
+        const settingsForm = document.getElementById('settings-form');
+        const settingsNotice = document.getElementById('settings-notice');
+        const scriptUrlInput = document.getElementById('script-url-input');
+        const secretTokenInput = document.getElementById('secret-token-input');
+        const toggleTokenVis = document.getElementById('toggle-token-vis');
+        const settingsUserEmail = document.getElementById('settings-user-email');
+
+        const lightboxModal = document.getElementById('lightbox-modal');
+        const lightboxImg = document.getElementById('lightbox-img');
+        const lightboxTitle = document.getElementById('lightbox-title');
+        const lightboxDriveLink = document.getElementById('lightbox-drive-link');
+        const lightboxDownloadLink = document.getElementById('lightbox-download-link');
+
+        const deleteModal = document.getElementById('delete-modal');
+
+        // 4. UTILITIES
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 dark:bg-tg-panelHover text-white border border-slate-700'
+            };
+            el.className = `pointer-events-auto px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-bold text-center animate-fade-up ${styles[type] || styles.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => el.remove(), 250);
+            }, 3000);
+        }
+
+        function copyText(text, successMsg = 'تم النسخ!') {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg, 'success');
+            } catch (e) {
+                showToast('تعذر النسخ تلقائياً', 'error');
+            }
+            document.body.removeChild(ta);
+        }
+
+        function escapeHtml(str) {
+            return (str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function linkifyText(text) {
+            return escapeHtml(text).replace(URL_REGEX, (url) => {
+                return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-sky-600 dark:text-tg-sky underline underline-offset-2 hover:opacity-80 break-all" dir="ltr">${url}</a>`;
+            });
+        }
+
+        function formatBytes(bytes) {
+            if (!bytes) return '0 B';
+            const k = 1024;
+            const sizes = ['بايت', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        function formatTimeOnly(ts) {
+            return new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function getDateGroupLabel(ts) {
+            const d = new Date(ts);
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+            const msgDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+            const diffDays = Math.round((today - msgDay) / (1000 * 60 * 60 * 24));
+            if (diffDays === 0) return 'اليوم';
+            if (diffDays === 1) return 'أمس';
+            return d.toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        }
+
+        function getFileBadge(fileName, mimeType) {
+            const ext = (fileName || '').split('.').pop().toLowerCase();
+            if (ext === 'pdf' || (mimeType && mimeType.includes('pdf'))) return { label: 'PDF', color: 'bg-rose-500/15 text-rose-500' };
+            if (['doc', 'docx'].includes(ext)) return { label: 'WORD', color: 'bg-blue-500/15 text-blue-500' };
+            if (['xls', 'xlsx', 'csv'].includes(ext)) return { label: 'EXCEL', color: 'bg-emerald-500/15 text-emerald-500' };
+            if (['zip', 'rar', '7z'].includes(ext)) return { label: 'ZIP', color: 'bg-amber-500/15 text-amber-500' };
+            if (mimeType && mimeType.startsWith('video/')) return { label: 'VIDEO', color: 'bg-purple-500/15 text-purple-500' };
+            if (mimeType && mimeType.startsWith('audio/')) return { label: 'AUDIO', color: 'bg-pink-500/15 text-pink-500' };
+            return { label: ext.toUpperCase().slice(0, 4) || 'FILE', color: 'bg-sky-500/15 text-sky-500' };
+        }
+
+        function readFileAsBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const result = reader.result;
+                    const base64Only = result.includes(',') ? result.split(',')[1] : result;
+                    resolve({ dataUrl: result, base64Only });
+                };
+                reader.onerror = () => reject(new Error('تعذر قراءة الملف'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function generateImageThumbnail(dataUrl) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    const MAX_W = 420;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > MAX_W) {
+                        h = Math.round((h * MAX_W) / w);
+                        w = MAX_W;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', 0.72));
+                };
+                img.onerror = () => resolve(null);
+                img.src = dataUrl;
+            });
+        }
+
+        // 5. AUTHENTICATION FLOW
+        auth.onAuthStateChanged((user) => {
+            splashScreen.classList.add('hidden');
+            if (user) {
+                currentUser = user;
+                loginScreen.classList.add('hidden');
+                appContainer.classList.remove('hidden');
+                settingsUserEmail.textContent = user.email || '';
+                startDatabaseListeners();
+            } else {
+                currentUser = null;
+                stopDatabaseListeners();
+                appContainer.classList.add('hidden');
+                loginScreen.classList.remove('hidden');
+                loginEmail.focus();
+            }
+        });
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            loginError.classList.add('hidden');
+            loginBtnText.textContent = 'جاري الدخول...';
+            loginSpinner.classList.remove('hidden');
+
+            try {
+                await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+                await auth.signInWithEmailAndPassword(loginEmail.value.trim(), loginPassword.value);
+                showToast('تم تسجيل الدخول بنجاح!', 'success');
+            } catch (err) {
+                let msg = 'حدث خطأ أثناء تسجيل الدخول. تأكد من اتصالك بالإنترنت.';
+                if (['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-email'].includes(err.code)) {
+                    msg = 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+                } else if (err.code === 'auth/too-many-requests') {
+                    msg = 'تم حظر المحاولات مؤقتاً لكثرة الأخطاء. حاول بعد قليل.';
+                } else if (err.code === 'auth/network-request-failed') {
+                    msg = 'تعذر الاتصال بالإنترنت. تحقق من الشبكة وحاول مجدداً.';
+                }
+                loginError.textContent = msg;
+                loginError.classList.remove('hidden');
+            } finally {
+                loginBtnText.textContent = 'تسجيل الدخول';
+                loginSpinner.classList.add('hidden');
+            }
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            auth.signOut().then(() => showToast('تم تسجيل الخروج', 'info'));
+        });
+
+        // 6. REALTIME DATABASE LISTENERS
+        let messagesRef = null;
+        let driveConfigRef = null;
+        let connectedRef = null;
+
+        function startDatabaseListeners() {
+            dbErrorBanner.classList.add('hidden');
+
+            // Live Connection Indicator
+            connectedRef = db.ref('.info/connected');
+            connectedRef.on('value', (snap) => {
+                if (snap.val() === true) {
+                    connDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                    connText.textContent = 'متصل لحظياً';
+                } else {
+                    connDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                    connText.textContent = 'جاري إعادة الاتصال...';
+                }
+            });
+
+            // Sync Drive Config (/config/drive)
+            driveConfigRef = db.ref('config/drive');
+            driveConfigRef.on('value', (snap) => {
+                const val = snap.val();
+                if (val && val.scriptUrl && val.secretToken) {
+                    driveConfig = { scriptUrl: val.scriptUrl, secretToken: val.secretToken };
+                    driveBadge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:opacity-80 transition-opacity';
+                    driveBadgeDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+                    driveBadgeText.textContent = 'درايف متصل';
+                    settingsDot.classList.add('hidden');
+                } else {
+                    driveConfig = { scriptUrl: '', secretToken: '' };
+                    driveBadge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:opacity-80 transition-opacity';
+                    driveBadgeDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+                    driveBadgeText.textContent = 'درايف غير مربوط';
+                    settingsDot.classList.remove('hidden');
+                }
+            }, handleDbError);
+
+            // Sync Messages (/messages)
+            let isInitial = true;
+            messagesRef = db.ref('messages');
+            messagesRef.on('value', (snap) => {
+                const list = [];
+                snap.forEach((child) => {
+                    list.push({ id: child.key, ...child.val() });
+                });
+                list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+                const grew = list.length > allMessages.length;
+                allMessages = list;
+                updateCounts();
+                renderMessages();
+
+                if (isInitial || grew) {
+                    scrollToBottom();
+                    isInitial = false;
+                }
+            }, handleDbError);
+        }
+
+        function stopDatabaseListeners() {
+            if (messagesRef) messagesRef.off();
+            if (driveConfigRef) driveConfigRef.off();
+            if (connectedRef) connectedRef.off();
+            allMessages = [];
+            messagesList.innerHTML = '';
+        }
+
+        function handleDbError(error) {
+            console.error('Firebase DB Error:', error);
+            if (error && (error.code === 'PERMISSION_DENIED' || (error.message && error.message.toLowerCase().includes('permission_denied')))) {
+                dbErrorBanner.innerHTML = `
+                    ⚠️ <strong>تم رفض الوصول لقاعدة البيانات (Permission Denied)</strong><br>
+                    تأكد من أنك وضعت الـ UID الخاص بحسابك (<code class="font-mono select-all" dir="ltr">${currentUser ? currentUser.uid : ''}</code>) داخل <strong>Rules</strong> في Realtime Database ثم ضغطت Publish.
+                `;
+                dbErrorBanner.classList.remove('hidden');
+            } else {
+                showToast('حدث خطأ في الاتصال بقاعدة البيانات', 'error');
+            }
+        }
+
+        // 7. SEND TEXT OR FILE TO GOOGLE DRIVE + FIREBASE
+        async function handleSend() {
+            if (isUploading || !currentUser) return;
+
+            const text = messageInput.value.trim();
+
+            // Case A: Pending File/Image Upload
+            if (pendingFile) {
+                if (!driveConfig.scriptUrl || !driveConfig.secretToken) {
+                    openSettingsModal('يرجى إدخال رابط Google Apps Script والرمز السري أولاً لتتمكن من رفع الصور والملفات إلى Google Drive.');
+                    return;
+                }
+                await uploadFileToDriveAndSend(pendingFile, text);
+                return;
+            }
+
+            // Case B: Text / Link Only
+            if (!text) return;
+            const urls = text.match(URL_REGEX) || [];
+            const type = urls.length > 0 ? 'link' : 'text';
+
+            messageInput.value = '';
+            messageInput.style.height = 'auto';
+
+            try {
+                await db.ref('messages').push({
+                    text,
+                    type,
+                    timestamp: Date.now(),
+                    pinned: false,
+                    device: DEVICE_TYPE,
+                    file: null
+                });
+                scrollToBottom();
+            } catch (err) {
+                handleDbError(err);
+            }
+        }
+
+        async function uploadFileToDriveAndSend(file, captionText) {
+            isUploading = true;
+            uploadIndicatorText.textContent = `جاري رفع "${file.name}" إلى Google Drive...`;
+            uploadIndicator.classList.remove('hidden');
+            sendBtn.disabled = true;
+
+            try {
+                const { dataUrl, base64Only } = await readFileAsBase64(file);
+                const isImage = file.type.startsWith('image/');
+                let thumbnail = null;
+
+                if (isImage) {
+                    thumbnail = await generateImageThumbnail(dataUrl);
+                }
+
+                // MANDATORY CORS-SAFE POST to Google Apps Script using text/plain
+                const response = await fetch(driveConfig.scriptUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        token: driveConfig.secretToken,
+                        fileName: file.name || `file-${Date.now()}`,
+                        mimeType: file.type || 'application/octet-stream',
+                        base64: base64Only
+                    })
+                });
+
+                const result = await response.json();
+                if (!result || !result.success) {
+                    throw new Error(result?.error || 'فشل الرفع إلى Google Drive. تأكد من صحة الرابط والرمز السري.');
+                }
+
+                await db.ref('messages').push({
+                    text: captionText || '',
+                    type: isImage ? 'image' : 'file',
+                    timestamp: Date.now(),
+                    pinned: false,
+                    device: DEVICE_TYPE,
+                    file: {
+                        name: result.fileName || file.name,
+                        size: result.fileSize || file.size,
+                        mimeType: result.mimeType || file.type || 'application/octet-stream',
+                        fileId: result.fileId,
+                        viewUrl: result.viewUrl,
+                        downloadUrl: result.downloadUrl,
+                        thumbnail: thumbnail
+                    }
+                });
+
+                clearPendingFile();
+                messageInput.value = '';
+                messageInput.style.height = 'auto';
+                showToast('تم رفع الملف إلى Google Drive بنجاح!', 'success');
+                scrollToBottom();
+            } catch (err) {
+                console.error('Upload Error:', err);
+                showToast(err.message || 'حدث خطأ أثناء رفع الملف', 'error');
+            } finally {
+                isUploading = false;
+                uploadIndicator.classList.add('hidden');
+                sendBtn.disabled = false;
+            }
+        }
+
+        function stageFileForUpload(file) {
+            if (!file) return;
+            if (file.size > MAX_FILE_SIZE) {
+                showToast('حجم الملف يتجاوز الحد الأقصى المسموح به (25 ميجابايت).', 'error');
+                return;
+            }
+            pendingFile = file;
+            pendingFileName.textContent = file.name || 'صورة ملصقة';
+            pendingFileSize.textContent = formatBytes(file.size);
+
+            if (file.type.startsWith('image/')) {
+                const url = URL.createObjectURL(file);
+                pendingThumb.src = url;
+                pendingThumb.classList.remove('hidden');
+                pendingFileIcon.classList.add('hidden');
+            } else {
+                pendingThumb.classList.add('hidden');
+                pendingFileIcon.classList.remove('hidden');
+            }
+            pendingFileBar.classList.remove('hidden');
+            messageInput.focus();
+        }
+
+        function clearPendingFile() {
+            pendingFile = null;
+            pendingFileBar.classList.add('hidden');
+            pendingThumb.src = '';
+            fileInput.value = '';
+        }
+
+        // 8. RENDER MESSAGES & FILTERS
+        function updateCounts() {
+            const counts = {
+                all: allMessages.length,
+                text: allMessages.filter(m => m.type === 'text').length,
+                link: allMessages.filter(m => m.type === 'link').length,
+                image: allMessages.filter(m => m.type === 'image').length,
+                file: allMessages.filter(m => m.type === 'file').length,
+                pinned: allMessages.filter(m => m.pinned).length
+            };
+            document.querySelectorAll('.count-badge').forEach(el => {
+                const key = el.dataset.count;
+                if (counts[key] !== undefined) el.textContent = counts[key];
+            });
+        }
+
+        function renderMessages() {
+            const q = searchQuery.trim().toLowerCase();
+            const filtered = allMessages.filter(m => {
+                if (activeFilter === 'pinned' && !m.pinned) return false;
+                if (activeFilter !== 'all' && activeFilter !== 'pinned' && m.type !== activeFilter) return false;
+                if (q) {
+                    const inText = (m.text || '').toLowerCase().includes(q);
+                    const inFile = (m.file && m.file.name ? m.file.name : '').toLowerCase().includes(q);
+                    return inText || inFile;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                messagesList.innerHTML = '';
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            messagesList.innerHTML = '';
+
+            let lastDateLabel = '';
+
+            filtered.forEach(msg => {
+                const dateLabel = getDateGroupLabel(msg.timestamp || Date.now());
+                if (dateLabel !== lastDateLabel) {
+                    lastDateLabel = dateLabel;
+                    const sep = document.createElement('div');
+                    sep.className = 'flex justify-center my-2';
+                    sep.innerHTML = `<span class="px-3.5 py-1 rounded-full text-[11px] font-bold bg-slate-200/90 dark:bg-tg-panel/90 text-slate-600 dark:text-tg-muted shadow-sm">${dateLabel}</span>`;
+                    messagesList.appendChild(sep);
+                }
+
+                const bubble = document.createElement('div');
+                bubble.className = `self-start max-w-[92%] sm:max-w-[78%] rounded-2xl rounded-tr-sm p-3.5 shadow-sm border transition-all animate-fade-up ${
+                    msg.pinned
+                    ? 'bg-sky-50 dark:bg-tg-bubblePinned border-sky-300 dark:border-tg-sky/50'
+                    : 'bg-white dark:bg-tg-bubble border-slate-200/80 dark:border-transparent'
+                }`;
+
+                let bodyHtml = '';
+
+                // Image Content
+                if (msg.type === 'image' && msg.file) {
+                    const thumbSrc = msg.file.thumbnail || '';
+                    bodyHtml += `
+                        <div class="mb-2">
+                            ${thumbSrc ? `<img src="${thumbSrc}" alt="${escapeHtml(msg.file.name)}" class="img-preview cursor-zoom-in rounded-xl max-h-72 w-auto object-cover border border-slate-200/50 dark:border-white/10 hover:opacity-95 transition-opacity">` : ''}
+                            <div class="flex flex-wrap items-center justify-between gap-2 mt-2 text-xs">
+                                <span class="text-slate-500 dark:text-sky-200/80 truncate max-w-[180px] sm:max-w-xs">${escapeHtml(msg.file.name)} (${formatBytes(msg.file.size)})</span>
+                                <div class="flex items-center gap-1.5">
+                                    <a href="${escapeHtml(msg.file.viewUrl)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-700 dark:text-white font-bold transition-colors">عرض في درايف</a>
+                                    <a href="${escapeHtml(msg.file.downloadUrl)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-tg-accent hover:bg-[#4378b0] text-white font-bold transition-colors">تحميل</a>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                // Document / File Content
+                if (msg.type === 'file' && msg.file) {
+                    const badge = getFileBadge(msg.file.name, msg.file.mimeType);
+                    bodyHtml += `
+                        <div class="mb-2 p-3 rounded-xl bg-slate-50 dark:bg-tg-bg/50 border border-slate-200 dark:border-white/10 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-11 h-11 rounded-xl ${badge.color} flex items-center justify-center font-mono font-extrabold text-xs shrink-0">
+                                    ${badge.label}
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="text-sm font-bold text-slate-800 dark:text-white truncate">${escapeHtml(msg.file.name)}</p>
+                                    <p class="text-[11px] text-slate-500 dark:text-sky-200/70">${formatBytes(msg.file.size)}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <a href="${escapeHtml(msg.file.viewUrl)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/20 text-slate-700 dark:text-white text-xs font-bold transition-colors">عرض في درايف</a>
+                                <a href="${escapeHtml(msg.file.downloadUrl)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-tg-accent hover:bg-[#4378b0] text-white text-xs font-bold transition-colors">تحميل</a>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                // Text or Caption (with Inline Edit mode)
+                if (editingMsgId === msg.id) {
+                    bodyHtml += `
+                        <div class="space-y-2 my-1">
+                            <textarea class="edit-textarea w-full p-2.5 rounded-xl bg-slate-50 dark:bg-tg-bg border border-tg-sky text-sm text-slate-900 dark:text-white focus:outline-none" rows="3">${escapeHtml(msg.text || '')}</textarea>
+                            <div class="flex items-center gap-2 justify-end">
+                                <button class="save-edit-btn px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">حفظ</button>
+                                <button class="cancel-edit-btn px-3 py-1 rounded-lg bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-white text-xs font-bold">إلغاء</button>
+                            </div>
+                        </div>
+                    `;
+                } else if (msg.text) {
+                    bodyHtml += `<div class="text-sm sm:text-[15px] text-slate-800 dark:text-white whitespace-pre-wrap break-words leading-relaxed">${linkifyText(msg.text)}</div>`;
+                    
+                    const urls = msg.text.match(URL_REGEX);
+                    if (urls && urls.length > 0) {
+                        const firstUrl = urls[0];
+                        bodyHtml += `
+                            <div class="mt-2.5 p-2 rounded-xl bg-slate-50 dark:bg-tg-bg/40 border border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-[11px] text-slate-500 dark:text-sky-200/75 truncate max-w-[180px] sm:max-w-xs font-mono" dir="ltr">${escapeHtml(firstUrl)}</span>
+                                <div class="flex items-center gap-1.5">
+                                    <a href="${escapeHtml(firstUrl)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-tg-accent hover:bg-[#4378b0] text-white text-[11px] font-bold transition-colors">فتح الرابط</a>
+                                    <button class="copy-url-btn px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/20 text-slate-700 dark:text-white text-[11px] font-bold transition-colors" data-url="${escapeHtml(firstUrl)}">نسخ الرابط</button>
+                                </div>
+                            </div>
+                        `;
+                    }
+                }
+
+                bubble.innerHTML = `
+                    <!-- Meta Header -->
+                    <div class="flex items-center justify-between gap-4 mb-1.5 text-[11px] text-slate-400 dark:text-sky-200/70">
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-black/20 font-bold">${escapeHtml(msg.device || 'جهاز')}</span>
+                            ${msg.pinned ? `<span class="px-2 py-0.5 rounded-md bg-tg-sky/20 text-tg-accent dark:text-tg-sky font-bold">مثبت</span>` : ''}
+                        </div>
+                        <span>${formatTimeOnly(msg.timestamp || Date.now())}</span>
+                    </div>
+
+                    <!-- Body -->
+                    ${bodyHtml}
+
+                    <!-- Actions Footer -->
+                    <div class="flex items-center justify-end gap-1 mt-2.5 pt-2 border-t border-slate-100 dark:border-white/10 text-[11px] font-bold">
+                        ${msg.text ? `<button class="copy-msg-btn px-2 py-1 rounded-lg text-slate-600 dark:text-sky-100 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors">نسخ</button>` : ''}
+                        <button class="edit-msg-btn px-2 py-1 rounded-lg text-slate-600 dark:text-sky-100 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors">تعديل</button>
+                        <button class="pin-msg-btn px-2 py-1 rounded-lg ${msg.pinned ? 'text-tg-accent dark:text-tg-sky bg-sky-500/10' : 'text-slate-600 dark:text-sky-100 hover:bg-slate-100 dark:hover:bg-white/10'} transition-colors">${msg.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
+                        <button class="del-msg-btn px-2 py-1 rounded-lg text-rose-500 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/20 transition-colors">حذف</button>
+                    </div>
+                `;
+
+                // Bind Actions
+                const copyBtn = bubble.querySelector('.copy-msg-btn');
+                if (copyBtn) copyBtn.addEventListener('click', () => copyText(msg.text, 'تم نسخ النص!'));
+
+                const copyUrlBtn = bubble.querySelector('.copy-url-btn');
+                if (copyUrlBtn) copyUrlBtn.addEventListener('click', () => copyText(copyUrlBtn.dataset.url, 'تم نسخ الرابط!'));
+
+                const imgPrev = bubble.querySelector('.img-preview');
+                if (imgPrev && msg.file) {
+                    imgPrev.addEventListener('click', () => {
+                        lightboxImg.src = msg.file.thumbnail;
+                        lightboxTitle.textContent = msg.file.name || 'معاينة الصورة';
+                        lightboxDriveLink.href = msg.file.viewUrl || '#';
+                        lightboxDownloadLink.href = msg.file.downloadUrl || '#';
+                        lightboxModal.classList.remove('hidden');
+                    });
+                }
+
+                bubble.querySelector('.pin-msg-btn').addEventListener('click', () => {
+                    db.ref(`messages/${msg.id}`).update({ pinned: !msg.pinned })
+                        .then(() => showToast(!msg.pinned ? 'تم تثبيت الرسالة' : 'تم إلغاء التثبيت', 'info'))
+                        .catch(handleDbError);
+                });
+
+                bubble.querySelector('.edit-msg-btn').addEventListener('click', () => {
+                    editingMsgId = msg.id;
+                    renderMessages();
+                });
+
+                const saveEditBtn = bubble.querySelector('.save-edit-btn');
+                if (saveEditBtn) {
+                    saveEditBtn.addEventListener('click', () => {
+                        const newText = bubble.querySelector('.edit-textarea').value.trim();
+                        const updates = { text: newText };
+                        if (!msg.file) {
+                            updates.type = (newText.match(URL_REGEX) || []).length > 0 ? 'link' : 'text';
+                        }
+                        db.ref(`messages/${msg.id}`).update(updates)
+                            .then(() => {
+                                editingMsgId = null;
+                                showToast('تم تحديث الرسالة', 'success');
+                            })
+                            .catch(handleDbError);
+                    });
+                }
+
+                const cancelEditBtn = bubble.querySelector('.cancel-edit-btn');
+                if (cancelEditBtn) {
+                    cancelEditBtn.addEventListener('click', () => {
+                        editingMsgId = null;
+                        renderMessages();
+                    });
+                }
+
+                bubble.querySelector('.del-msg-btn').addEventListener('click', () => {
+                    pendingDeleteId = msg.id;
+                    deleteModal.classList.remove('hidden');
+                });
+
+                messagesList.appendChild(bubble);
+            });
+        }
+
+        function scrollToBottom() {
+            setTimeout(() => { chatArea.scrollTop = chatArea.scrollHeight; }, 60);
+        }
+
+        // 9. SETTINGS MODAL LOGIC
+        function openSettingsModal(noticeText = '') {
+            scriptUrlInput.value = driveConfig.scriptUrl || '';
+            secretTokenInput.value = driveConfig.secretToken || '';
+            if (noticeText) {
+                settingsNotice.textContent = noticeText;
+                settingsNotice.classList.remove('hidden');
+            } else {
+                settingsNotice.classList.add('hidden');
+            }
+            settingsModal.classList.remove('hidden');
+        }
+
+        document.getElementById('settings-btn').addEventListener('click', () => openSettingsModal());
+        driveBadge.addEventListener('click', () => openSettingsModal());
+        document.getElementById('close-settings-btn').addEventListener('click', () => settingsModal.classList.add('hidden'));
+
+        toggleTokenVis.addEventListener('click', () => {
+            secretTokenInput.type = secretTokenInput.type === 'password' ? 'text' : 'password';
+        });
+
+        settingsForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const url = scriptUrlInput.value.trim();
+            const token = secretTokenInput.value.trim();
+            if (!url.startsWith('https://script.google.com/')) {
+                showToast('تأكد من أن الرابط يبدأ بـ https://script.google.com/', 'error');
+                return;
+            }
+            try {
+                await db.ref('config/drive').set({ scriptUrl: url, secretToken: token });
+                settingsModal.classList.add('hidden');
+                showToast('تم حفظ ومزامنة إعدادات Google Drive بنجاح!', 'success');
+            } catch (err) {
+                handleDbError(err);
+            }
+        });
+
+        // 10. UI INTERACTIONS & EVENTS
+        document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+            const isDark = document.documentElement.classList.toggle('dark');
+            try { localStorage.setItem('dt_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+        });
+
+        toggleSearchBtn.addEventListener('click', () => {
+            searchBarWrap.classList.toggle('hidden');
+            if (!searchBarWrap.classList.contains('hidden')) searchInput.focus();
+        });
+
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            clearSearchBtn.classList.toggle('hidden', !searchQuery);
+            renderMessages();
+        });
+
+        clearSearchBtn.addEventListener('click', () => {
+            searchQuery = '';
+            searchInput.value = '';
+            clearSearchBtn.classList.add('hidden');
+            renderMessages();
+        });
+
+        filterPills.forEach(pill => {
+            pill.addEventListener('click', () => {
+                filterPills.forEach(p => {
+                    p.classList.remove('active', 'bg-tg-accent', 'text-white');
+                    p.classList.add('bg-white', 'dark:bg-tg-bg', 'text-slate-600', 'dark:text-tg-muted', 'border', 'border-slate-200', 'dark:border-tg-border');
+                });
+                pill.classList.add('active', 'bg-tg-accent', 'text-white');
+                pill.classList.remove('bg-white', 'dark:bg-tg-bg', 'text-slate-600', 'dark:text-tg-muted', 'border', 'border-slate-200', 'dark:border-tg-border');
+                activeFilter = pill.dataset.filter;
+                renderMessages();
+            });
+        });
+
+        messageInput.addEventListener('input', () => {
+            messageInput.style.height = 'auto';
+            messageInput.style.height = Math.min(messageInput.scrollHeight, 144) + 'px';
+        });
+
+        messageInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey && DEVICE_TYPE === 'لابتوب') {
+                e.preventDefault();
+                handleSend();
+            }
+        });
+
+        sendBtn.addEventListener('click', handleSend);
+        attachBtn.addEventListener('click', () => fileInput.click());
+        cancelPendingBtn.addEventListener('click', clearPendingFile);
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files[0]) stageFileForUpload(e.target.files[0]);
+        });
+
+        // Paste Images (Ctrl+V)
+        window.addEventListener('paste', (e) => {
+            if (appContainer.classList.contains('hidden')) return;
+            const items = (e.clipboardData || e.originalEvent?.clipboardData)?.items;
+            if (!items) return;
+            for (const item of items) {
+                if (item.type.indexOf('image') !== -1) {
+                    const file = item.getAsFile();
+                    if (file) {
+                        e.preventDefault();
+                        stageFileForUpload(file);
+                        break;
+                    }
+                }
+            }
+        });
+
+        // Drag & Drop anywhere on app
+        let dragCount = 0;
+        appContainer.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragCount++;
+            dropOverlay.classList.remove('hidden');
+        });
+        appContainer.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragCount--;
+            if (dragCount <= 0) { dragCount = 0; dropOverlay.classList.add('hidden'); }
+        });
+        appContainer.addEventListener('dragover', (e) => e.preventDefault());
+        appContainer.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragCount = 0;
+            dropOverlay.classList.add('hidden');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                stageFileForUpload(e.dataTransfer.files[0]);
+            }
+        });
+
+        // Modals Close & Delete Confirm
+        document.getElementById('lightbox-close-btn').addEventListener('click', () => lightboxModal.classList.add('hidden'));
+        lightboxModal.addEventListener('click', (e) => { if (e.target === lightboxModal) lightboxModal.classList.add('hidden'); });
+
+        document.getElementById('cancel-delete-btn').addEventListener('click', () => {
+            deleteModal.classList.add('hidden');
+            pendingDeleteId = null;
+        });
+        document.getElementById('confirm-delete-btn').addEventListener('click', () => {
+            if (!pendingDeleteId) return;
+            const id = pendingDeleteId;
+            deleteModal.classList.add('hidden');
+            pendingDeleteId = null;
+            db.ref(`messages/${id}`).remove()
+                .then(() => showToast('تم حذف الرسالة', 'info'))
+                .catch(handleDbError);
+        });
+
+        // Restore Saved Theme
+        try {
+            if (localStorage.getItem('dt_theme') === 'light') {
+                document.documentElement.classList.remove('dark');
+            }
+        } catch (e) {}
+    </script>
+</body>
+</html>
